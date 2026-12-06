@@ -1,115 +1,99 @@
 # Dead Internet Observatory
 
-**How the web actually dies.**
+**A continuously collected, dated, multi-source corpus of public web text.**
 
-A link-rot census. A fixed sample of web pages captured by Common Crawl between 2013 and
-2026 is revisited every month to see which pages still exist, which have changed, and which
-are gone, and whether the Wayback Machine kept a copy of the ones that died.
+Autonomous collectors ("minions") sample public text from ~18 sources every day. A
+bronze → silver → gold pipeline normalises each document to one schema, deduplicates it,
+stamps it with the date it was captured, and scores it with a fixed set of CPU-only
+linguistic features. The result is published as a single versioned dataset on Hugging Face.
 
-**Live site: [conficked.github.io/dead-internet-observatory](https://conficked.github.io/dead-internet-observatory/)**
+**Dataset: [huggingface.co/datasets/conficked/dead-internet-observatory](https://huggingface.co/datasets/conficked/dead-internet-observatory)**
 
-"Dead internet" usually means a theory about bots. This project measures something you can
-check: pages that existed, and now don't.
+The corpus is built to be used, not just looked at: every document carries its source, its
+capture date (2013–2026 and growing), and a per-document feature vector, so it serves both
+as a general web-text corpus and as a labelled resource for studying how web writing has
+changed over time, including the arrival of machine-generated text.
 
 ---
 
-## What it measures
+## What's in it
 
-| Question | How |
+One row per document, one schema across every source. Full column list in
+[docs/schema.md](docs/schema.md).
+
+| Field | What it is |
 |---|---|
-| How much of the web from year X is still online? | Fate of the sample, grouped by capture year |
-| What is the half-life of a web page? | Exponential fit of survival against page age |
-| How long does a page keep its original wording? | The same fit, counting only pages whose text still matches |
-| How do pages die? | 404s, soft 404s, redirects to the home page, parked domains, dead domains |
-| Did anyone keep a copy? | Wayback Machine availability for a random subset of dead pages |
+| `doc_id` | Stable sha256 identity, deduplicated across sources |
+| `source`, `category` | Where it came from (`common_crawl`, `reddit`, `news`, `wikipedia`, …) and its kind (`web`, `social`, `news`, `wiki`, `blog`) |
+| `url`, `domain`, `title`, `author` | Provenance, where available |
+| `text`, `text_length` | The captured text and its length |
+| `created_dt`, `crawl_partition` | When the document was authored or captured (the time axis) |
+| `aliveness_score`, feature columns, `scoring_version` | Per-document linguistic features and a machine-text signal (see [the signal, honestly](#the-signal-honestly)) |
 
-Every page gets one of fourteen fates in four groups:
+Sources currently collected: Common Crawl, Reddit, Hacker News, news RSS, Wikipedia,
+YouTube, Stack Overflow, Steam, Substack, Mastodon, Bluesky, 4chan, GitHub, Wayback,
+Twitter/X, LinkedIn.
 
-| Group | Fates |
-|---|---|
-| **alive** | intact, edited, moved, reachable |
-| **drifted** | replaced (same address, different page) |
-| **dead** | not found, soft 404, sent home, parked, defunct, domain gone |
-| **unknown** | blocked, server error, unreachable (left out of every share) |
-
-Text comparison measures how much of the original wording is still on the page. The sample
-keeps a bottom-32 sketch of each page's three-word shingles from the text Common Crawl
-captured; the checker counts how many of those 32 hashes appear in the live page's text.
-At least 0.75 is intact, at least 0.35 is edited, less is replaced. This holds up when the
-same article gets a new site design around it. A front page that still answers counts as
-alive whatever it says, since front pages are meant to change. The thresholds are heuristics
-and are published on the site.
-
-## How it runs
+## How it's built
 
 ```
-gold/scored.parquet (Hugging Face, 4.3M docs)
-        │  linkrot.sample: up to 1,000 URLs per crawl, chosen by salted URL hash
-        ▼
-linkrot/sample.jsonl.gz ──► 8 parallel shards: linkrot.check
-                              one polite GET per URL, classify the fate,
-                              Wayback lookups for a random subset of the dead
-        ▼
-linkrot.aggregate ──► linkrot/site/*.json on Hugging Face ──► GitHub Pages
-                  └─► linkrot/census/census-DATE.jsonl.gz on Hugging Face
+minions/*                   daily collectors, one per source  → bronze (raw JSONL)
+pipeline.bronze_ingestion   normalise + dedup by content_hash → silver (parquet, per source)
+pipeline.silver_processing  score + append to gold            → gold/scored.parquet
+scripts/push_to_hf.py       publish the corpus + card         → Hugging Face
 ```
 
-Everything runs in GitHub Actions (`.github/workflows/linkrot.yml`), monthly and on demand.
-Each monthly run extends the sample before checking it: pages from crawls the collector has
-added since, and more pages for crawls still short of 1,000. The extension is additive, so
-every page already tracked stays tracked and the month-to-month record holds. A manual run can
-`refresh` the same way, or `rebuild` from scratch.
-No servers, no paid APIs. The checker uses only the Python standard library.
+Everything runs in GitHub Actions on free runners: each `minion_*.yml` on its own schedule,
+`daily_sweep.yml` for the fast sources every morning, and `pipeline_and_index.yml` to score
+and publish several times a day. Persistent state (the gold table and the document registry)
+lives on Hugging Face and is restored at the start of each run, so nothing large passes
+through git. Collection and scoring use only CPU; no paid APIs, no GPU.
 
-Polite by design: an identifying user agent, at most two requests in flight per site, a
-15 second timeout, a 512 KB cap on every response, and one visit per page per month.
+### The signal, honestly
 
-### Run it locally
+Each document is scored by a fixed, CPU-only feature regime (lexical diversity, sentence-length
+variance, bigram repetition, Zipf alignment, compression ratio, character entropy, and
+related measures; see [docs/methods.md](docs/methods.md)). This `aliveness_score` is an
+**observational signal, not a calibrated probability** that a document was machine-written:
+earlier analysis found it tracks genre and source mix as much as authorship. It is kept in the
+corpus as one more labelled feature to study and calibrate against, not as a verdict. The
+scoring version travels with every row so regimes never silently mix.
+
+## Use it
+
+```python
+from datasets import load_dataset
+
+# the full scored corpus (text + features + capture date)
+ds = load_dataset("conficked/dead-internet-observatory", "corpus", split="train", streaming=True)
+for doc in ds:
+    print(doc["created_dt"], doc["source"], doc["text"][:200])
+```
+
+Configs: `corpus` (the scored documents, default), `registry` (document ids only).
+See the [dataset card](docs/hf_dataset_card.md) and [datasheet](docs/DATASHEET.md).
+
+## Run a collector locally
 
 ```bash
-pip install -r requirements-linkrot.txt
-python -m linkrot.hf get linkrot/sample.jsonl.gz work/sample.jsonl.gz
-python -m linkrot.check --sample work/sample.jsonl.gz --out work/results-0.jsonl --limit 200
-python -m linkrot.aggregate --sample work/sample.jsonl.gz --results 'work/results-*.jsonl' --site site/data
-python -m http.server -d site 8000
+pip install -r requirements-minions.txt
+python -m minions.hackernews_bot      # writes raw JSONL under data/bronze/
+pip install -r requirements-pipeline.txt
+python -m pipeline.bronze_ingestion   # bronze → silver
+python -m pipeline.silver_processing  # silver → gold/scored.parquet
 ```
 
-Tests: `pytest tests/test_linkrot.py` (includes an end-to-end run against a local server
-that serves every fate). `python -m linkrot.report` prints a tuning report; the census
-workflow runs it, so the job log shows examples of each fate.
-
-### Site
-
-A static page in `site/`: black, monospace, built from characters. Glyph density carries the
-data (`█` alive, `▒` changed, `░` dead but archived, `·` dead and lost). The departures board
-is a custom [ascii.rest](https://ascii.rest) piece (`site/pieces/departed.js`, adapted from its
-split-flap board, MIT); TV static and the candle are ascii.rest library pieces.
-
-### Data
-
-- Sample: `linkrot/sample.jsonl.gz` in the [Hugging Face dataset](https://huggingface.co/datasets/conficked/dead-internet-observatory)
-- Each census: `linkrot/census/census-YYYY-MM-DD.jsonl.gz`, one row per URL with its fate,
-  HTTP status, redirect target, text distance and archive status
-- Site data: `linkrot/site/summary.json`, `graveyard.json`, `history.json` (pulled into
-  `site/data/` at deploy time; `master` is protected, so data never goes through git)
+Tests: `pytest tests/`.
 
 ## Limits
 
-- The sample covers what Common Crawl captured and what this project pulled from each crawl
-  (English pages only). It is not a random sample of the whole web.
-- Every visit comes from one cloud network. Sites that block data-center traffic show up as
-  unknown, not dead.
-- Soft 404 and parking detection use text patterns and miss cases in both directions.
-- "Replaced" can mean a genuinely new page or the same article inside a new site design.
+- The corpus is what each collector sampled, not a random sample of the whole web. Coverage
+  varies by source and by date; English-dominant.
+- Every Common Crawl visit comes from one cloud network, so sites that block data-center
+  traffic are under-represented.
+- The machine-text signal is observational and uncalibrated; see above.
 
-## History
-
-This repository began as an experimental "Internet Aliveness Index" that scored text for
-signs of machine generation. That work found the score tracked genre and site mix more than
-authorship. Its write-up lives in [docs/aliveness-index.md](docs/aliveness-index.md); the
-collectors and pipeline that built the 4.3M-document corpus still run and feed this census.
-
-To request removal of a record, open an issue containing only its URL hash (`id`).
+To request removal of a record, open an issue containing only its `doc_id`.
 
 ## License
 
