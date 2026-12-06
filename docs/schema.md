@@ -32,9 +32,9 @@ for the scored fields) and carried through to `gold/scored.parquet` on Hugging F
 
 ## Configs on Hugging Face
 
-- `corpus` (default): `gold/scored.parquet` — the scored documents, text and features.
-- `registry`: `gold/doc_registry.parquet` — `doc_id` only, the full dedup ledger.
-- `silver/*.parquet` — per-source normalised tables, before scoring.
+- `corpus` (default): `gold/scored.parquet`, the scored documents, text and features.
+- `registry`: `gold/doc_registry.parquet`, `doc_id` only, the full dedup ledger.
+- `silver/*.parquet`, per-source normalised tables, before scoring.
 
 Aggregate/analytics tables (`observatory.db`, `dashboard.db`, `data/timeline/*.csv`) are
 derived views over the corpus, not the corpus itself.
