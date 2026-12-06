@@ -26,15 +26,15 @@ for the scored fields) and carried through to `gold/scored.parquet` on Hugging F
 
 | Column | Type | Notes |
 |---|---|---|
-| `aliveness_score` | float | per-document machine-text signal, 0–100; observational, not calibrated (see methods.md) |
+| `aliveness_score` | float | per-document score, 0-100, from a fixed feature regime; see methods.md |
 | `feat_*` | float/int | the fixed CPU feature family: `feat_token_count` and the lexical-diversity, entropy, compression, repetition and Zipf-alignment measures the scorer extracts |
 | `scoring_version` | string | the feature regime that produced the score; travels with every row so regimes never mix |
 
 ## Configs on Hugging Face
 
-- `corpus` (default): `gold/scored.parquet` — the scored documents, text and features.
-- `registry`: `gold/doc_registry.parquet` — `doc_id` only, the full dedup ledger.
-- `silver/*.parquet` — per-source normalised tables, before scoring.
+- `corpus` (default): `gold/scored.parquet`, the scored documents, text and features.
+- `registry`: `gold/doc_registry.parquet`, `doc_id` only, the full dedup ledger.
+- `silver/*.parquet`, per-source normalised tables, before scoring.
 
 Aggregate/analytics tables (`observatory.db`, `dashboard.db`, `data/timeline/*.csv`) are
 derived views over the corpus, not the corpus itself.
