@@ -1,36 +1,22 @@
-# The machine-text signal: methods and caveats
+# Scoring
 
-Every document gets an `aliveness_score` from a fixed, CPU-only feature regime. It is an
-**observational signal, not a calibrated probability** of machine authorship, and not an
-estimate of how much of the web is synthetic. It is kept in the corpus as a labelled
-feature to study and calibrate against.
+Each document gets an `aliveness_score` (0-100) and a `feat_*` feature vector from a fixed,
+CPU-only regime. `scoring_version` records the regime so versions never mix.
 
-## Features
+Headline features and weights (`config/config.yaml`):
 
-The headline score combines a fixed set of signals (provisional weights, not measured
-optima):
+| Feature | Weight | Measures |
+|---|---|---|
+| MTLD | 25% | lexical diversity |
+| Sentence-length variance | 18% | variation in sentence lengths |
+| Bigram repetition | 17% | repeated adjacent word pairs |
+| Zipf alignment | 12% | fit to a ranked word-frequency distribution |
+| Compression ratio | 14% | repetition / predictability in encoded text |
+| Character entropy | 14% | character-distribution diversity |
 
-| Signal | Interpretation |
-|---|---|
-| MTLD | lexical diversity |
-| Sentence-length variance | variation in sentence lengths |
-| Bigram repetition | repeated adjacent word pairs |
-| Zipf alignment | fit to a ranked word-frequency distribution |
-| Compression ratio | repetition / predictability in encoded text |
-| Character entropy | character-distribution diversity |
+Also extracted and stored, kept out of the headline: hapax ratio, Yule's K, windowed
+lexical diversity, type-token ratio, and (optionally) perplexity.
 
-Hapax ratio, Yule's K, windowed lexical diversity, type-token ratio and (optionally)
-perplexity are also extracted and stored, but kept out of the headline so vocabulary
-richness is not double-counted. All features are CPU-only so every source uses the same
-regime. `config/config.yaml` holds the weights and scaling; `scripts/feature_ablation.py`,
-`scripts/calibrate_detector.py` and `scripts/weight_sensitivity.py` probe them.
-
-## Why it is only a signal
-
-Earlier work on this corpus (the "Internet Aliveness Index") found the score tracked genre
-and source mix more than authorship. That is why the number is not presented as a verdict:
-a forum post and a news article differ on these features regardless of who or what wrote
-them. The honest use is comparative and longitudinal — how the distribution of these
-features shifts across sources and across capture dates — alongside proper calibration
-against labelled data. The `scoring_version` column lets any such analysis hold the regime
-fixed.
+`scripts/feature_ablation.py`, `scripts/calibrate_detector.py` and
+`scripts/weight_sensitivity.py` probe the features and weights. The score correlates with
+genre and source mix, so use it comparatively and calibrate against labelled data.

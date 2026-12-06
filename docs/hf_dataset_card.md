@@ -30,49 +30,34 @@ configs:
 
 # Dead Internet Observatory
 
-A continuously collected, dated, multi-source corpus of public web text. Autonomous
-collectors sample public text from ~18 sources every day; a bronze → silver → gold
-pipeline normalises each document to one schema, deduplicates it, stamps it with the
-date it was captured (2013–2026 and growing), and scores it with a fixed set of CPU-only
-linguistic features.
+A dated, multi-source corpus of public web text. Collectors sample ~18 public sources
+daily; a pipeline normalises, deduplicates and scores each document and publishes it here.
+Built from [github.com/conficked/dead-internet-observatory](https://github.com/conficked/dead-internet-observatory).
 
-Built and published from
-[github.com/conficked/dead-internet-observatory](https://github.com/conficked/dead-internet-observatory).
+## Corpus
+
+- one row per document, one schema across all sources
+- 2013 to 2026 by capture date, growing
+- text, provenance, and a per-document feature vector
+
+Columns: `doc_id`, `source`, `category`, `domain`, `url`, `title`, `text`, `text_length`,
+`author`, `created_dt`, `crawl_partition`, `aliveness_score`, the `feat_*` family,
+`scoring_version`. Full schema: [docs/schema.md](https://github.com/conficked/dead-internet-observatory/blob/master/docs/schema.md).
+
+Sources: common_crawl, reddit, hackernews, news, wikipedia, youtube, stackoverflow, steam,
+substack, mastodon, bluesky, fourchan, github, wayback, twitter, linkedin.
 
 ## Configs
 
-- **`corpus`** (default): the scored documents — `text`, provenance, `created_dt`, and a
-  per-document feature vector.
-- **`registry`**: `doc_id` only, the full deduplication ledger.
+- `corpus` (default): scored documents, `gold/scored.parquet`
+- `registry`: `doc_id` only, `gold/doc_registry.parquet`
 
 Per-source normalised tables are in `silver/`.
 
-## Columns
-
-One row per document: `doc_id`, `source`, `category`, `domain`, `url`, `title`, `text`,
-`text_length`, `author`, `created_dt`, `crawl_partition`, plus `aliveness_score`, the
-`feat_*` feature family, and `scoring_version`. Full schema and the meaning of the score
-are documented in the
-[repo](https://github.com/conficked/dead-internet-observatory/blob/master/docs/schema.md).
-
-## The machine-text signal
-
-`aliveness_score` is an **observational signal, not a calibrated probability** of machine
-authorship. It tracks genre and source mix as much as authorship, so it is provided as a
-labelled feature to study and calibrate against, not as a verdict. `scoring_version` lets
-you hold the feature regime fixed.
-
-## Uses
-
-A general dated web-text corpus, and a labelled resource for diachronic study of how web
-writing has changed, including the arrival of machine-generated text. English-dominant.
-Coverage reflects what each collector sampled, not a random sample of the whole web.
-
 ## Removal
 
-To request removal of a record, open an issue on the repo containing only its `doc_id`.
+Open an issue on the repo with only the record's `doc_id`.
 
 ## License
 
-MIT for the code and the compiled metadata. Collected web content remains subject to its
-original terms.
+MIT (code and compiled metadata). Collected content keeps its original terms.
