@@ -27,6 +27,38 @@ STATE_FILES = (
 )
 DASHBOARD_DB = "dashboard.db"
 
+# Repo-relative docs published to the dataset's root on Hugging Face. The card becomes
+# the dataset's README.md, which is what renders the page and drives the viewer configs.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CARD_FILES = {
+    REPO_ROOT / "docs" / "hf_dataset_card.md": "README.md",
+    REPO_ROOT / "docs" / "schema.md": "docs/schema.md",
+    REPO_ROOT / "docs" / "methods.md": "docs/methods.md",
+    REPO_ROOT / "docs" / "DATASHEET.md": "docs/DATASHEET.md",
+}
+
+
+def publish_card(api, repo_id: str, token: str):
+    """Upload the dataset card and docs so the HF page and viewer configs stay in sync."""
+    for local, path_in_repo in CARD_FILES.items():
+        if not local.exists():
+            continue
+        try:
+            retry_hf(
+                f"uploading {path_in_repo}",
+                lambda local=local, path_in_repo=path_in_repo: api.upload_file(
+                    path_or_fileobj=str(local),
+                    path_in_repo=path_in_repo,
+                    repo_id=repo_id,
+                    repo_type="dataset",
+                    token=token,
+                    commit_message=f"update {path_in_repo}",
+                ),
+            )
+            print(f"[HF] Published {path_in_repo}")
+        except Exception as exc:
+            print(f"[HF] Card upload skipped for {path_in_repo}: {exc}")
+
 # observatory.db carries the document ledger and per-domain scores, which makes it
 # grow into the hundreds of megabytes. The dashboard only reads the aggregate
 # tables below, so it gets a compact copy and never downloads the full snapshot.
@@ -156,6 +188,8 @@ def push(repo_id: str, data_root: Path, token: str):
 
     api = HfApi()
 
+    publish_card(api, repo_id, token)
+
     parquet_files = sorted(data_root.glob("silver/**/*.parquet"))
     parquet_files.extend(sorted(data_root.glob("gold/**/*.parquet")))
     db_path = data_root / "observatory.db"
@@ -181,7 +215,7 @@ def push(repo_id: str, data_root: Path, token: str):
                 repo_id=repo_id,
                 repo_type="dataset",
                 token=token,
-                allow_patterns=["*.parquet", "observatory.db", DASHBOARD_DB],
+                allow_patterns=["*.parquet", "observatory.db", DASHBOARD_DB, "stats.json"],
                 commit_message="update observatory dataset snapshot",
             ),
         )
